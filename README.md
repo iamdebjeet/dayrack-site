@@ -113,7 +113,7 @@ localStorage.
 - **Why it's separate**: every other tool here is a pure client-side
   function of its own inputs, listed in `categories.js` and reachable at
   `/category/<id>/<tool>`. The Todo Board needs a server and a database, so
-  it lives at its own route (`/todo`), with its own nav link in the header,
+  it lives at its own route (`/todo`), with its own tile on the home page,
   and its own `src/todo/` folder — it is intentionally not part of the
   tools registry.
 - **Stack**: Express (`server/index.js`) + [lowdb](https://github.com/typicode/lowdb)
@@ -125,6 +125,64 @@ localStorage.
 - **API**: `GET/POST /api/todos`, `PATCH/DELETE /api/todos/:id`. POST and
   PATCH accept `multipart/form-data` (title, description, status, and an
   optional `image` file).
+
+## Deploying
+
+Two separate deployments: the static frontend (Vercel) and the Todo Board's
+API (Render). Vercel can't run a persistent Node process with a writable
+disk, which is what the API needs for `lowdb` and uploaded images, so it
+can't host both.
+
+### 1. Push to GitHub
+
+Render deploys from a connected GitHub repo.
+
+```bash
+git remote add origin <your-empty-github-repo-url>
+git push -u origin main
+```
+
+### 2. Backend — Render
+
+1. [render.com](https://render.com) → **New** → **Web Service** → connect
+   the GitHub repo you just pushed.
+2. **Name**: `dayrack-api` (this exact name — `vercel.json` in this repo
+   already points at `https://dayrack-api.onrender.com`; use a different
+   name and you'll need to edit that file to match before deploying Vercel).
+3. **Root Directory**: leave blank (repo root — `package.json` and
+   `node_modules` for the server live there, not inside `server/`).
+4. **Build Command**: `npm install`
+5. **Start Command**: `npm run server`
+6. **Instance Type**: Free
+7. Deploy. Render assigns the `PORT` env var itself — `server/index.js`
+   already reads `process.env.PORT`, no config needed there.
+
+**Free-tier caveat**: there's no persistent disk on Render's free instance
+type, so `server/data.json` and `server/uploads/` reset to empty every time
+you push new code and it redeploys (not on ordinary sleep/wake — only on
+redeploy). Fine for a personal todo list you don't mind occasionally
+resetting; if that becomes a problem, Render's paid tier adds a real
+persistent disk, or swap `lowdb` for a hosted database later.
+
+### 3. Frontend — Vercel
+
+```bash
+npm install -g vercel   # if you don't have it
+vercel login            # opens a browser — this step needs you, not me
+vercel                  # deploys; accept the auto-detected Vite settings
+vercel --prod           # promote to your production URL
+```
+
+`vercel.json` already rewrites `/api/*` and `/uploads/*` to the Render
+service, and falls back to `/index.html` for React Router's client-side
+routes — no other config needed. Because the browser only ever talks to
+your Vercel domain (Vercel proxies the API calls server-side), there's no
+CORS or mixed-content issue to worry about.
+
+### Keeping them in sync
+
+If you ever rename the Render service, update the two `destination` URLs
+in `vercel.json` to match, then redeploy the frontend (`vercel --prod`).
 
 ## Notes on going further
 
